@@ -1,0 +1,12 @@
+execute (use .o and SDL.dll) (reminder: the crappy window defender removed my dll and exe)
+g++ -I src/include -L src/lib -o main main.cpp src/lib/*.o -lmingw32 -lSDL2main -lSDL2 ; .\main.exe
+
+
+complie .cpp into .o
+g++ -I src/include/imgui -c src/lib/*.cpp  
+
+
+Kidnapp (prevent converge)
+-assume there is a scout and a ant leave cave at the same time
+-ant who want to go to cave may wrongly listened to scout
+=> solution: ignore scout for 3 seconds after it leaves something

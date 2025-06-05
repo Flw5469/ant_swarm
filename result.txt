@@ -1,0 +1,4 @@
+                Food, cave
+Only randomize: 200, 250
+Wrong swarm intelligence: 250,305
+Correct swarm intelligence: 2203 2107
