@@ -10,3 +10,10 @@ Kidnapp (prevent converge)
 -assume there is a scout and a ant leave cave at the same time
 -ant who want to go to cave may wrongly listened to scout
 => solution: ignore scout for 3 seconds after it leaves something
+
+TODO:
+-need a check for non-blocking since ants get direction from peers behind walls, causing them to hit walls
+-need a logic revamp for scout ant, since they always kidnapp out
+
+7/8 after almost a year of coding this
+-added hardcoded up down left right reflection calculation (need to optimize seriously)
