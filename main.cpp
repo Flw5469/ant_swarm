@@ -7,8 +7,14 @@
 #include <vector>
 #include <random>
 #include <windows.h> // Include for Sleep function
+#include "logging.cpp"
+#include <memory>
+
 using namespace std;
 using namespace ImGui;
+#define debug(x) ;
+//cout << "[DEBUG] " << #x << " = " << (x) << endl
+
 
 int count = 0;
 int antCounter = 0;
@@ -16,9 +22,11 @@ int foodCounter = 0;
 int caveCounter = 0;
 float valueRef = 0;
 float speedParameter = 1;
-float screamParameter = 50;
+float scream_distance = 70;
 const int windowSize = 500;
 char wall[windowSize][windowSize];
+int by_wall_mode = 1;
+
 
 float normalizeAngle(float angle) {
     float result = fmod(angle, 360.0f);
@@ -28,6 +36,9 @@ float normalizeAngle(float angle) {
     return result;
 }
 
+inline float normalizeAngleSimple(float angle) {
+  if (angle>360.0f) return angle-360.0f;
+}
 
 // Function to calculate the dot product of two vectors given by their coordinates
 float dotProduct(float x1, float y1, float x2, float y2) {
@@ -94,8 +105,10 @@ class Ant{
     string target;
     float foodDistance = windowSize;
     float caveDistance = windowSize;
-
-
+    int by_wall_mode = 0;
+    bool marked = false;
+    shared_ptr<logging> log = std::make_shared<logging>(id);
+    
     Ant(){
       this->x=100;
       this->y=100;
@@ -130,54 +143,74 @@ class Ant{
       }
       else return false;
     }
-    
-    float calculateReflectionAngle(int currentX, int currentY, float futureX, float futureY) {
-        
-        //slant
-        bool topdown = false, leftright = false, negative = false;
-        cout<<this->id<<" checking futures: "<<futureX<<" "<<futureY<<endl;
-        if ((futureX!=currentX)&&(futureY!=currentY)){
-          if (hitWall(futureX, currentY)) {
-            topdown = true;
-          }
-          if (hitWall(currentX, futureY)) {
-            leftright = true;
-          }
-        }
-        //vertical or horizontal
-        else {
-          if (futureX!=currentX) {
-            topdown = true;
-          }
-          if (futureY!=currentY) {
-            leftright = true;
-          }
-        }
 
-        if (topdown && leftright){
-           cout<<"slant"<<endl;
-            return normalizeAngle(this->direction+180);
+    bool canSafelyTurn(float newDirection, int steps = 5) {
+        for (int i = 1; i <= steps; i++) {
+            float testX = x + sin(degreesToRadians(newDirection)) * speedParameter * i;
+            float testY = y - cos(degreesToRadians(newDirection)) * speedParameter * i;
+            if (hitWall(testX, testY)) return false;
         }
-        else if (topdown) {
-          float vec = 360;
-          float angle_difference = vec-this->direction;
-          cout<<"angle difference: "<<angle_difference<<endl;
-          if (angle_difference>180) angle_difference-=180;
-          cout<<"topdown"<<endl;
-          cout<<"from "<< this->direction<<"to " << normalizeAngle(this->direction + 2* angle_difference) <<endl;
-          return  normalizeAngle(this->direction + 2* angle_difference);
-        }
-        else if (leftright) {
-          float vec = 270;
-          float angle_difference = vec-this->direction;
-          cout<<"angle difference: "<<angle_difference<<endl;
-          if (angle_difference>180) angle_difference-=180;
-          cout<<"leftright"<<endl;
-          cout<<"from "<< this->direction<<"to " << normalizeAngle(this->direction + 2* (angle_difference)) <<endl;
-          return normalizeAngle(this->direction + 2* (angle_difference));
-        }
-        cout<<"not any match in barrier pattern"<<endl;
-        return this->direction;
+        return true;
+    }
+
+
+    float calculateReflectionAngle(int currentX, int currentY, float futureX, float futureY) {
+            
+            //slant
+            bool topdown = false, leftright = false, negative = false;
+            this->log->file << this->id << " checking futures: " << futureX << " " << futureY << endl;
+            this->log->file << "current coordinate: " << this->x << " " << this->y << endl;
+            this->log->file << "current direction: " << this->direction << endl;
+            // if ((futureX!=currentX)&&(futureY!=currentY)){
+            //   if (hitWall(futureX, currentY)) {
+            //     topdown = true;
+            //   }
+            //   if (hitWall(currentX, futureY)) {
+            //     leftright = true;
+            //   }
+            // }
+            // //vertical or horizontal
+            // else {
+            //   if (futureX!=currentX) {
+            //     topdown = true;
+            //   }
+            //   if (futureY!=currentY) {
+            //     leftright = true;
+            //   }
+            // }
+              if (hitWall(futureX, currentY)) {
+                topdown = true;
+              }
+              if (hitWall(currentX, futureY)) {
+                leftright = true;
+              }
+
+
+            //if 1. both topdown and leftright, or 2. both dont exist 
+            if (topdown == leftright){
+              this->log->file << "slant" << endl;
+                return normalizeAngleSimple(this->direction+180);
+            }
+            else if (topdown) {
+              float vec = 360;
+              float angle_difference = vec-this->direction;
+              this->log->file << "angle difference: " << angle_difference << endl;
+              if (angle_difference>180) angle_difference-=180;
+              this->log->file << "topdown" << endl;
+              this->log->file << "from " << this->direction << "to " << normalizeAngleSimple(this->direction + 2* angle_difference) << endl;
+              return  normalizeAngleSimple(this->direction + 2* angle_difference);
+            }
+            else if (leftright) {
+              float vec = 270;
+              float angle_difference = vec-this->direction;
+              this->log->file << "angle difference: " << angle_difference << endl;
+              if (angle_difference>180) angle_difference-=180;
+              this->log->file << "leftright" << endl;
+              this->log->file << "from " << this->direction << "to " << normalizeAngle(this->direction + 2* (angle_difference)) << endl;
+              return normalizeAngle(this->direction + 2* (angle_difference));
+            }
+            this->log->file << "not any match in barrier pattern" << endl;
+            return this->direction;
     }
 
 
@@ -189,23 +222,49 @@ class Ant{
     }
     void move(){
       
-      cout<<"id "<<this->id<<" "<<this->direction<<endl;
-      cout<<"x"<<this->x<<" y"<<this->y<<endl;
+      // cout<<"id "<<this->id<<" "<<this->direction<<endl;
+      // cout<<"x"<<this->x<<" y"<<this->y<<endl;
       float futureX=this->x + sin(degreesToRadians(direction))*speedParameter;//this->speed;
       float futureY = this->y - cos(degreesToRadians(direction))*speedParameter;//this->speed;
-      cout<<"x"<<this->x<<" y"<<this->y<<endl;
+      // debug(futureX);
+      // debug(futureY);
+      this->log->file << futureX << " " << futureY << endl;
+
+      // cout<<"x"<<this->x<<" y"<<this->y<<endl;
       // cout<<"X "<<sin(degreesToRadians(direction))*this->speed<<" "<<"y "<<-cos(degreesToRadians(direction))*this->speed<<endl;
       
       // handle collision on boundary (out of range) and collision on wall
       if (this->hitWall(futureX,futureY)){
-        //this->direction = this->direction+180;
-        //calculateReflectionAngle(this->x, this->y, futureX,futureY);
-        this->direction = calculateReflectionAngle(this->x, this->y, futureX,futureY);
+
+        //wall mode, check whether ignoring each X or Y movment will hit wall.
+        if (this->by_wall_mode==1) {
+          // direction = get_available_by_wall_direction();
+          bool ignore_y_walkable = !this->hitWall(futureX, this->y);
+          bool ignore_x_walkable = !this->hitWall(this->x, futureY);
+          
+          if (ignore_x_walkable) this->log->file<<"ignore x walkable!"<<endl;
+          if (ignore_y_walkable) this->log->file<<"ignore y walkable!"<<endl;
+
+          if (ignore_y_walkable) {
+            this->setCoord(this->x+(futureX - this->x >0? 1:-1), this->y);
+          }
+          else if (ignore_x_walkable){
+            this->setCoord(this->x, this->y+(futureY - this->y >0? 1:-1));
+          } 
+          if (!ignore_x_walkable && !ignore_y_walkable) {
+            this->direction = calculateReflectionAngle(this->x, this->y, futureX,futureY);  
+          }
+            
+        } else {
+          this->direction = calculateReflectionAngle(this->x, this->y, futureX,futureY);
+        }
       } else {
         this->caveDistance+=this->speed;
         this->foodDistance+=this->speed;
         this->setCoord(futureX,futureY);
       }
+
+      this->by_wall_mode = 0;
     }
 
     void randomDirection(std::mt19937& eng){
@@ -214,6 +273,16 @@ class Ant{
       if (this->direction>360) this->direction-=360;
     }
 };
+
+    
+bool blocked(Ant ant, Ant otherAnt){
+  return 
+    (wall[(int)(ant.x+otherAnt.x)/2][(int)(ant.y+otherAnt.y)/2] == 'b')
+    || (wall[(int)(3*ant.x+otherAnt.x)/4][(int)(3*ant.y+otherAnt.y)/4] == 'b')
+    || (wall[(int)(ant.x+3*otherAnt.x)/4][(int)(ant.y+3*otherAnt.y)/4] == 'b');
+}
+
+
 
 vector<Ant> findCollision(Ant& ant, vector<Ant>& antList){
   for (Ant otherAnt:antList){
@@ -231,7 +300,6 @@ float calculateAntAngle(Ant ant1,Ant ant2){
 
 // Unclear whether add_distance = scream_distance (converge worse) or distance (converge better)
 void shareMessage(vector<Ant>& antList){
-  int scream_distance = 50;
   for (Ant& ant:antList){
     if (ant.type == "scout_ant") continue;
     for (Ant& otherAnt:antList){
@@ -239,22 +307,46 @@ void shareMessage(vector<Ant>& antList){
       int add_distance = distance;
 
       if ((ant.id!=otherAnt.id)&&(distance<scream_distance)  
-            && (!(otherAnt.type == "scout_ant" && (otherAnt.caveDistance<50 || otherAnt.foodDistance<50)))){
-        if (otherAnt.caveDistance+scream_distance < ant.caveDistance){
+            // NOT a scout ant who just leave cave
+            && (!(otherAnt.type == "scout_ant" && (otherAnt.caveDistance<50 || otherAnt.foodDistance<50)))
+            // not having wall between
+            &&(!blocked(ant, otherAnt))
+          )
+      {
+
+        //update cave distance
+        if ((otherAnt.caveDistance+scream_distance < ant.caveDistance))
+        {
           count++;
           //cout<<otherAnt.caveDistance<<" "<<distance<<" "<<ant.caveDistance<<endl;
           ant.caveDistance = otherAnt.caveDistance+add_distance;
           if (ant.target=="cave"){
             //cout<<"change angle "<<calculateAngle(otherAnt.x,otherAnt.y,ant.x,ant.y)<<endl;
-            ant.direction = calculateAntAngle(otherAnt,ant);
+            
+            float direction = calculateAntAngle(otherAnt,ant);
+            float futureX=ant.x + sin(degreesToRadians(direction))*speedParameter;//this->speed;
+            float futureY = ant.y - cos(degreesToRadians(direction))*speedParameter;//this->speed;
+            ant.by_wall_mode = 1;
+
+            // if (ant.canSafelyTurn(direction, 5))
+            ant.direction = direction;
             //cout<<"new direction"<<ant.direction<<endl;
           }
         }
-
-        if (otherAnt.foodDistance+scream_distance < ant.foodDistance){
+        
+        // update food distance
+        if ((otherAnt.foodDistance+scream_distance < ant.foodDistance))
+        {
           ant.foodDistance = otherAnt.foodDistance+add_distance;
           if (ant.target=="food"){
             //cout<<"change angle "<<calculateAngle(ant.x,ant.y,otherAnt.x,otherAnt.y)<<endl;
+
+            float direction = calculateAntAngle(otherAnt,ant);
+            float futureX=ant.x + sin(degreesToRadians(direction))*speedParameter;//this->speed;
+            float futureY = ant.y - cos(degreesToRadians(direction))*speedParameter;//this->speed;
+            ant.by_wall_mode = 1;
+
+            // if (!ant.hitWall(futureX, futureY))
             ant.direction = calculateAntAngle(otherAnt,ant);
             //cout<<"new direction"<<ant.direction<<endl;
 
@@ -308,11 +400,46 @@ void drawAnt(SDL_Renderer *renderer,Ant ant,int radius){
     SDL_SetRenderDrawColor(renderer, 0, 255, 0, 255); // Set draw color to red
   if (ant.type == "scout_ant")
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); // Set draw color to black
+  if (ant.marked)
+    SDL_SetRenderDrawColor(renderer, 120, 120, 0, 255); // Set draw color to red
   
   drawCircle(renderer, ant.x, ant.y, radius); // Draw the circle at (400, 300) with radius 100
 }
 
+
+void handleGameClick(int x, int y, vector<Ant>& AntList){  
+  float distance = 1<<10;
+  int index = -1;
+  for (int i=0;i<AntList.size();i++){
+      
+      // clear all markings
+      AntList[i].marked = false;
+      
+      // find the new min
+      float current_dist = l2Distance(AntList[i].x, AntList[i].y, x, y);
+      if (current_dist < distance){
+        distance = current_dist;
+        index = i;
+      }
+  }
+
+  if (index == -1){
+    throw std::runtime_error("Cannot find ant that is smaller than a super large float");
+  }
+
+  AntList[index].marked = true;
+  cout<<"Marking Ant number: "<<AntList[index].id<<endl;
+
+}
+
+
 int main(int argc, char* argv[]){
+
+    int sleep_parameter = 0;
+    if (argc > 1) {
+        sleep_parameter = std::atoi(argv[1]);
+    }
+
     SDL_Init(SDL_INIT_EVERYTHING);
     SDL_Window* win = SDL_CreateWindow("GAME",
                                        SDL_WINDOWPOS_CENTERED,
@@ -349,8 +476,7 @@ ImGui_ImplSDLRenderer2_Init(renderer1);
     vector<Ant> antList = {ant1};
 
     // Adding 200 ants and scout ants
-    // vector<Ant> antList;
-    for (int i=0;i<200;i++){
+    for (int i=0;i<400;i++){
       antList.push_back(Ant());
     }
     // for (int i=0;i<100;i++){
@@ -374,78 +500,114 @@ ImGui_ImplSDLRenderer2_Init(renderer1);
       }
     }
     for (int i=0;i<windowSize/2;i++){
-      for (int j = windowSize/2; j <= windowSize/2 + 50; j++){
+      for (int j = windowSize/2; j <= windowSize/2 + 20; j++){
         wall[i][j] = 'b';
         drawBlack(renderer,i, j);
       }
     }
-
+    for (int i=windowSize/2;i<windowSize;i++){
+      for (int j = windowSize/2-100; j <= windowSize/2 + 20 - 100; j++){
+        wall[i][j] = 'b';
+        drawBlack(renderer,i, j);
+      }
+    }
     std::random_device rd;  // Obtain a random number from hardware
     std::mt19937 eng(rd()); // Seed the generator
 
     // Generate a random integer in a specified range (e.g., 1 to 100)
 
-    unsigned long long time = 0;
-    while (true){
-
-ImGui_ImplSDLRenderer2_NewFrame();
-ImGui_ImplSDL2_NewFrame();
-ImGui::NewFrame();
-Begin("test");
-ImGui::SliderFloat("Placeholder here1", &speedParameter, 0.0f, 5.0f);
-ImGui::SliderFloat("Placeholder here2 (same label will have same control handler)", &(targetList[0].x), 0.0f, 300.0f);
-ImGui::SliderFloat("Placeholder here3 (same label will have same control handler)", &(targetList[0].y), 0.0f, 300.0f);
-
-Text("Hello I am gui guys :D");
-End();
-Render();
-
-        if (time%1000 == 0)
-        cout<<"Time: "<<time<<endl;
-        time++;
-        clearRenderer(renderer);
-        clearRenderer(renderer1);
+/*
+MAIN LOOP
+*/ 
 
 
-        if (time==200){
-          for (Ant& ant:antList) ant.randomDirection(eng);
+unsigned long long time = 0;
+while (true) {
+
+    Sleep(sleep_parameter);
+
+    SDL_Event windowEvent;
+    bool shouldQuit = false;
+    
+    // Handle ALL events in one place
+    while (SDL_PollEvent(&windowEvent)) {
+        // Check for quit first
+        if (windowEvent.type == SDL_QUIT) {
+            shouldQuit = true;
+            break;
         }
-
-        if ((time%200)==0){
-          for (Ant& ant:antList){
-            if (ant.type=="ant") continue;
-            ant.randomDirection(eng);
-          } 
-        }
-
-        //cout<<ant2.x-ant1.x<<" "<<ant2.y-ant1.y<<" "<<calculateAngle(0,-1,ant2.x-ant1.x,ant2.y-ant1.y);
-        //cout<<ant1.x-ant2.x<<" "<<ant1.y-ant2.y<<" "<<calculateAngle(0,-1,ant1.x-ant2.x,ant1.y-ant2.y);
-
-
-
-        shareMessage(antList);
-        for (Ant& ant:antList) ant.move();
-        for (Ant& ant:antList) findCollision(ant,antList);
-        for (Ant& ant:antList) reachTarget(ant,targetList);
-        //for (Ant& ant:antList) cout<<"direction: "<<ant.id<<" "<<ant.direction<<endl;
-        for (Ant& ant:antList) drawAnt(renderer,ant,5);
-        for (Ant& ant:targetList) drawAnt(renderer,ant,10);
-        ImGui_ImplSDLRenderer2_RenderDrawData(GetDrawData(),renderer1);
-        SDL_RenderPresent(renderer);
-        SDL_RenderPresent(renderer1);
-
-        if (SDL_PollEvent(&windowEvent)){
-            if (SDL_QUIT == windowEvent.type){
-                break;
+        
+        // Check for mouse clicks
+        if (windowEvent.type == SDL_MOUSEBUTTONDOWN) {
+            SDL_Window* clickedWindow = SDL_GetWindowFromID(windowEvent.button.windowID);
+            
+            if (clickedWindow == win) {
+                int mouseX = windowEvent.button.x;
+                int mouseY = windowEvent.button.y;
+                printf("Game window clicked at: (%d, %d)\n", mouseX, mouseY);
+                handleGameClick(mouseX, mouseY, antList);
             }
-            ImGui_ImplSDL2_ProcessEvent(&windowEvent);
+        }
+        
+        // Always let ImGui process events (it will ignore ones it doesn't need)
+        ImGui_ImplSDL2_ProcessEvent(&windowEvent);
+    }
+    
+    // Check if we should quit
+    if (shouldQuit) break;
+
+    // ImGui rendering
+    ImGui_ImplSDLRenderer2_NewFrame();
+    ImGui_ImplSDL2_NewFrame();
+    ImGui::NewFrame();
+    Begin("test");
+    ImGui::SliderFloat("Placeholder here1", &speedParameter, 0.0f, 15.0f);
+    ImGui::SliderFloat("Placeholder here2", &(targetList[0].x), 0.0f, 300.0f);
+    ImGui::SliderFloat("Placeholder here3", &(targetList[0].y), 0.0f, 300.0f);
+    Text("Hello I am gui guys :D");
+    End();
+    Render();
+
+    // Your game logic
+    if (time % 1000 == 0)
+        cout << "Time: " << time << endl;
+    time++;
+    
+    clearRenderer(renderer);
+    clearRenderer(renderer1);
+    for (int i=0;i<windowSize/2;i++){
+      for (int j = windowSize/2; j <= windowSize/2 + 20; j++){
+        drawBlack(renderer,i, j);
+      }
+    }
+    for (int i=windowSize/2;i<windowSize;i++){
+      for (int j = windowSize/2-100; j <= windowSize/2 + 20 - 100; j++){
+        drawBlack(renderer,i, j);
+      }
+    }
+
+
+    if (time == 50) {
+         for (Ant& ant : antList) ant.randomDirection(eng);
+        //for (Ant& ant : antList) ant.direction = 45;
+      }
+
+    if ((time % 200) == 0) {
+        for (Ant& ant : antList) {
+            if (ant.type == "ant") continue;
+            ant.randomDirection(eng);
         }
     }
-ImGui_ImplSDLRenderer2_Shutdown();
-ImGui_ImplSDL2_Shutdown();
-ImGui::DestroyContext();
 
-cout<<"FOOD: "<<foodCounter<<endl;
-cout<<"CAVE: "<<caveCounter<<endl;
-return 0;
+    shareMessage(antList);
+    for (Ant& ant : antList) ant.move();
+    for (Ant& ant : antList) findCollision(ant, antList);
+    for (Ant& ant : antList) reachTarget(ant, targetList);
+    for (Ant& ant : antList) drawAnt(renderer, ant, 5);
+    for (Ant& ant : targetList) drawAnt(renderer, ant, 10);
+    
+    ImGui_ImplSDLRenderer2_RenderDrawData(GetDrawData(), renderer1);
+    SDL_RenderPresent(renderer);
+    SDL_RenderPresent(renderer1);
+}
 }

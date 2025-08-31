@@ -14,6 +14,13 @@ Kidnapp (prevent converge)
 TODO:
 -need a check for non-blocking since ants get direction from peers behind walls, causing them to hit walls
 -need a logic revamp for scout ant, since they always kidnapp out
+-add climb with the wall simulation by just changing the direction along the wall (occurs to normal ants only). 
+(if this round has been updated, try set futureX as old X, and try set future Y as old Y (brutal mimac walk on wall with some speed decrease, without troublesome calculation of the direction))
 
 7/8 after almost a year of coding this
 -added hardcoded up down left right reflection calculation (need to optimize seriously)
+
+
+
+31/8
+I remember last time I tracked a bug about ant stucking at the wall: should be some cases are not covered for the "climbing"
